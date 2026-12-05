@@ -1,8 +1,8 @@
 # 🧠 session-management — Claude Code Skill
 
-> Never lose your AI session context again. Checkpoint your work, resume seamlessly, and get warned before your context window runs out.
+> Never lose your AI session context again. Checkpoint your work, leave a `handoff.md` for the next session, resume seamlessly, and get warned before your context window runs out.
 
-A **Claude Code skill** that persists project state across sessions using local JSON checkpoints. Built for long-running projects — bioinformatics pipelines, app development, research workflows — where continuity between AI sessions matters.
+A **Claude Code skill** that persists project state across sessions using local JSON checkpoints and a structured `handoff.md`. Built for long-running projects — bioinformatics pipelines, app development, research workflows — where continuity between AI sessions matters.
 
 > 💡 **Works standalone or alongside GSD** — see [comparison below](#-vs-gsd-get-shit-done).
 
@@ -15,6 +15,7 @@ A **Claude Code skill** that persists project state across sessions using local 
 | 📌 Append-only checkpoints | Every save adds a new entry — nothing is ever overwritten |
 | ⚠️ Context window monitor | Warns at 80% usage and suggests saving before cutoff |
 | 🧹 Temp file cleanup | Optionally delete plots, exports, scratch files at checkpoint time |
+| 🤝 `handoff.md` | Six fixed sections: goal, state, files, changes, dead ends, next step — so the next session never repeats a ruled-out approach |
 | 📖 Session summary | Human-readable history to brief Claude when resuming |
 | 🗂️ Per-project isolation | Separate memory file per project name |
 
@@ -112,6 +113,11 @@ Checkpoints are stored at:
 ~/.ai_memory/<project_name>_memory.json
 ```
 
+The handoff is written into the directory you run from (override with `path=`):
+```
+<your project>/handoff.md
+```
+
 Each checkpoint entry looks like:
 ```json
 {
@@ -122,12 +128,44 @@ Each checkpoint entry looks like:
 }
 ```
 
+A generated `handoff.md` looks like:
+```markdown
+# HANDOFF — VarViz_Dev
+
+## 01. THE GOAL
+Ship GWAS parser that handles multi-allelic sites.
+
+## 02. CURRENT STATE
+Parser passes 41/43 tests; multi-allelic split still wrong.
+
+## 03. FILES INVOLVED
+- parser/vcf.py — split logic
+- tests/test_vcf.py
+
+## 04. WHAT CHANGED
+- Rewrote split_alleles() to iterate ALT fields
+
+## 05. WHAT FAILED + WHY
+- ✗ DEAD END: Regex-based ALT split
+  - WHY: breaks on symbolic alleles like <DEL>
+  - RULED OUT
+
+## 06. NEXT STEP
+Fix genotype index remap in split_alleles().
+
+**DO NOT REPEAT:**
+- Regex-based ALT split
+```
+
+To resume, tell Claude: *"Read handoff.md and continue from 06."*
+
 ---
 
 ## 🔒 Nothing is Ever Lost
 
 - Checkpoints are **append-only** — the file only grows
 - Files are deleted **only** if explicitly passed to `files_to_cleanup`
+- `handoff.md` is overwritten on each write (it describes *now*), but every handoff is also appended to the checkpoint log under `extra.handoff`
 - Saving at 80% context is a precaution, not a reset — you keep working after
 - Think of it like `git commit` mid-feature: preserved, continuable
 
@@ -143,6 +181,11 @@ Prints a warning and ready-to-run snippet if usage ≥ threshold.
 
 ### `.update_checkpoint(notes, skills, files_to_cleanup=None, extra=None)`
 Appends a checkpoint entry. Optionally deletes temp files.
+
+### `.write_handoff(goal, current_state, files, changed, failed, next_step, do_not_repeat=None, path="handoff.md")`
+Writes the six-section `handoff.md` and appends the same fields to the checkpoint log. Returns the file's absolute path.
+- `failed` — dict of `{approach tried: why it failed}`; each becomes a `✗ DEAD END … RULED OUT` entry.
+- `do_not_repeat` — defaults to the approaches in `failed`; pass a list to add anything else the next session must not retry.
 
 ### `.summary(last_n=5)`
 Returns a formatted string of the last N checkpoints — paste into Claude to resume.
@@ -163,11 +206,11 @@ Returns the full checkpoint list, optionally trimmed to last N entries.
 |---|---|---|
 | **What it does** | Saves state to disk before context fills | Wipes context window completely |
 | **After clearing** | `sc.summary()` reloads from `~/.ai_memory/` | `/gsd-resume-work` reloads from `.planning/` files |
-| **State storage** | JSON checkpoint, lives outside project | `STATE.md`, `ROADMAP.md`, `HANDOFF.json` inside `.planning/` |
+| **State storage** | JSON checkpoint outside the project + `handoff.md` inside it | `STATE.md`, `ROADMAP.md`, `HANDOFF.json` inside `.planning/` |
 | **Requires GSD?** | ❌ Fully standalone | ✅ Needs full GSD install |
 | **Tracks skills learned** | ✅ | ❌ |
 | **Cross-project memory** | ✅ Isolated per project name | ❌ Per-project only |
-| **Install size** | ~150 lines, Python stdlib only | Full npm package, 30+ commands |
+| **Install size** | One ~350-line file, Python stdlib only | Full npm package, 30+ commands |
 | **Works with any project** | ✅ Drop in anywhere | ✅ But needs GSD workflow |
 
 ### How GSD handles context
@@ -187,6 +230,7 @@ sc.update_checkpoint(
     notes="Finished phase 2 — auth flow complete.",
     skills=["JWT handling", "httpOnly cookies"]
 )
+sc.write_handoff(...)   # if the phase is unfinished
 
 # Now safely clear
 /clear
