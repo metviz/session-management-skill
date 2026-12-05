@@ -59,7 +59,28 @@ sc.update_checkpoint(
 
 # 3. Resume — print summary to brief Claude
 print(sc.summary())
+
+# 4. Leave a handoff.md for the next session
+sc.write_handoff(
+    goal="Ship GWAS parser that handles multi-allelic sites.",
+    current_state="Parser passes 41/43 tests; multi-allelic split still wrong.",
+    files=["parser/vcf.py — split logic", "tests/test_vcf.py"],
+    changed=["Rewrote split_alleles() to iterate ALT fields"],
+    failed={"Regex-based ALT split": "breaks on symbolic alleles like <DEL>"},
+    next_step="Fix genotype index remap in split_alleles().",
+)
 ```
+
+`handoff.md` always has the same six sections, so a fresh session knows where to look:
+
+| # | Section | Holds |
+|---|---------|-------|
+| 01 | THE GOAL | What "done" means |
+| 02 | CURRENT STATE | What works / what is broken now |
+| 03 | FILES INVOLVED | Paths that matter, and why |
+| 04 | WHAT CHANGED | Edits made this session |
+| 05 | WHAT FAILED + WHY | `✗ DEAD END` per abandoned approach, with reason — `RULED OUT` |
+| 06 | NEXT STEP | One next action + a `DO NOT REPEAT` list |
 
 ---
 
@@ -70,6 +91,7 @@ Claude Code activates this skill automatically when you say:
 - `"save my session"` / `"checkpoint progress"`
 - `"resume where I left off"` / `"don't lose my context"`
 - `"sync memory"` / `"log what I've done"`
+- `"write a handoff"` / `"handoff.md"`
 - Context window reaches **80%+**
 
 ---

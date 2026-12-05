@@ -6,7 +6,7 @@ description: >
   checkpoint a project state, resume work from a previous session, track skills or milestones
   acquired during development, clean up temp files after a session, or avoid losing context
   when switching tasks. Trigger on phrases like "save my session", "checkpoint progress",
-  "resume where I left off", "don't lose my context", "sync memory", "log what I've done",
+  "resume where I left off", "don't lose my context", "write a handoff", "handoff.md", "sync memory", "log what I've done",
   or any mention of session continuity, project memory, or inter-session state.
 ---
 
@@ -23,6 +23,7 @@ where continuity between AI sessions matters.
 - User is ending a session and wants to preserve state
 - User is starting a new session and wants to resume from a checkpoint
 - User wants to log milestones, notes, or newly acquired skills
+- User wants a `handoff.md` so the next session knows the goal, state, dead ends, and next step
 - User wants to clean up temp files (plots, exports, scratch outputs) after a task
 - User is working across multiple projects and needs isolated memory per project
 
@@ -97,6 +98,46 @@ print(last)
 
 Then tell Claude: *"Here's my last checkpoint — pick up from here."*
 
+### 4. Writing a Handoff (`handoff.md`)
+
+A checkpoint records *what happened*. A handoff tells the next session *what to do and
+what not to waste time on*. Write one whenever a session ends with work unfinished, or
+when context is running out.
+
+```python
+sc.write_handoff(
+    goal="Ship GWAS parser that handles multi-allelic sites.",
+    current_state="Parser passes 41/43 tests; multi-allelic split still wrong.",
+    files=["parser/vcf.py — split logic", "tests/test_vcf.py"],
+    changed=["Rewrote split_alleles() to iterate ALT fields"],
+    failed={"Regex-based ALT split": "breaks on symbolic alleles like <DEL>"},
+    next_step="Fix genotype index remap in split_alleles().",
+)
+```
+
+This writes `handoff.md` in the current directory with exactly these sections:
+
+```markdown
+## 01. THE GOAL            — the end result we are after, in one or two sentences
+## 02. CURRENT STATE       — what works, what is broken, right now
+## 03. FILES INVOLVED      — every path that matters, with why
+## 04. WHAT CHANGED        — edits made this session
+## 05. WHAT FAILED + WHY   — each entry: ✗ DEAD END: <approach> / WHY: <reason> / RULED OUT
+## 06. NEXT STEP           — the single next action, then a DO NOT REPEAT list
+```
+
+Rules when filling it in:
+
+- **01** states the goal, not the task list. A reader with no context must know what "done" means.
+- **05** is mandatory even when empty. Every approach that was tried and abandoned goes here
+  with the reason — this is what stops the next session from re-running the same dead end.
+- **06** is ONE next step. `do_not_repeat` defaults to the approaches in `failed`; pass it
+  explicitly to add other things to avoid (e.g. "do not re-run the 40-min full test suite").
+- `handoff.md` is overwritten each time (it describes *now*); the same fields are appended
+  to the JSON log under `extra.handoff`, so older handoffs are never lost.
+
+To resume: tell Claude *"Read handoff.md and continue from 06."*
+
 ---
 
 ## File Structure
@@ -104,6 +145,9 @@ Then tell Claude: *"Here's my last checkpoint — pick up from here."*
 ```
 ~/.ai_memory/
 └── <project_name>_memory.json   # Append-only checkpoint log
+
+<your project>/
+└── handoff.md                   # Latest handoff (overwritten; history kept in the JSON log)
 ```
 
 Each checkpoint entry:
@@ -130,7 +174,8 @@ When you notice context is at or above 80%, pause and say:
 > Run `sc.update_checkpoint(...)` to preserve your session state before continuing.
 > This ensures smooth continuity if the session needs to restart.
 
-Then offer to generate the checkpoint call with notes pre-filled from the current session.
+Then offer to generate the checkpoint call with notes pre-filled from the current session,
+and to write `handoff.md` (see Workflow step 4) if work is unfinished.
 
 ### Nothing is lost — here's why
 

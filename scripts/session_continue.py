@@ -16,6 +16,10 @@ Usage:
         files_to_cleanup=["temp_plot.png"]
     )
 
+    # End of session: leave a handoff.md for the next session
+    sc.write_handoff(goal=..., current_state=..., files=[...], changed=[...],
+                     failed={"approach": "why it failed"}, next_step=...)
+
 Nothing is ever lost:
     - Checkpoints are append-only; no entry is ever overwritten.
     - Only files explicitly passed to `files_to_cleanup` are deleted.
@@ -147,6 +151,98 @@ class SessionContinue:
 
         return f"Memory synced ({len(history)} checkpoints). Session ready for restart."
 
+    def write_handoff(
+        self,
+        goal: str,
+        current_state: str,
+        files: list[str],
+        changed: list[str],
+        failed: dict[str, str],
+        next_step: str,
+        do_not_repeat: list[str] | None = None,
+        path: str = "handoff.md",
+    ) -> str:
+        """
+        Write a handoff.md a fresh session can act on without re-deriving anything.
+        Overwrites `path` (it describes *now*); the same fields are appended to the
+        JSON checkpoint log, so earlier handoffs are never lost.
+
+        Args:
+            goal:          01 — what we are ultimately trying to achieve.
+            current_state: 02 — what works / what is broken right now.
+            files:         03 — paths that matter (optionally "path — why").
+            changed:       04 — what was changed this session.
+            failed:        05 — {approach tried: why it failed}. Each is a dead end.
+            next_step:     06 — the single next action.
+            do_not_repeat: 06 — things the next session must not retry.
+                           Defaults to the approaches in `failed`.
+            path:          Where to write the file (default: ./handoff.md).
+
+        Returns:
+            Absolute path of the written file.
+        """
+        if do_not_repeat is None:
+            do_not_repeat = list(failed)
+
+        def bullets(items: list[str]) -> str:
+            return "\n".join(f"- {i}" for i in items) or "- (none)"
+
+        dead_ends = "\n".join(
+            f"- ✗ DEAD END: {what}\n  - WHY: {why}\n  - RULED OUT" for what, why in failed.items()
+        ) or "- (none)"
+
+        doc = f"""# HANDOFF — {self.project_name}
+
+_Written {datetime.now().isoformat(timespec="seconds")}. Read top to bottom before touching anything._
+
+## 01. THE GOAL
+
+{goal}
+
+## 02. CURRENT STATE
+
+{current_state}
+
+## 03. FILES INVOLVED
+
+{bullets(files)}
+
+## 04. WHAT CHANGED
+
+{bullets(changed)}
+
+## 05. WHAT FAILED + WHY
+
+{dead_ends}
+
+## 06. NEXT STEP
+
+{next_step}
+
+**DO NOT REPEAT:**
+
+{bullets(do_not_repeat)}
+"""
+        with open(path, "w") as f:
+            f.write(doc)
+
+        self.update_checkpoint(
+            notes=f"Handoff written: {next_step}",
+            skills=[],
+            extra={
+                "handoff": {
+                    "goal": goal,
+                    "current_state": current_state,
+                    "files": files,
+                    "changed": changed,
+                    "failed": failed,
+                    "next_step": next_step,
+                    "do_not_repeat": do_not_repeat,
+                }
+            },
+        )
+        return os.path.abspath(path)
+
     def _purge_files(self, file_list: list[str]) -> None:
         """Delete temp/session-specific files."""
         for file in file_list:
@@ -211,7 +307,8 @@ class SessionContinue:
 # CLI / quick-test entry point
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
-    sc = SessionContinue(project_name="VarViz_Dev")
+    # Throwaway project name: the self-test must never write into a real project's log
+    sc = SessionContinue(project_name="_selftest")
 
     # Simulate checking context at 85% usage
     print("--- Context Check (85%) ---")
@@ -229,3 +326,31 @@ if __name__ == "__main__":
     print(result)
     print()
     print(sc.summary())
+
+    print("--- Writing Handoff ---")
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = sc.write_handoff(
+            goal="Ship GWAS parser that handles multi-allelic sites.",
+            current_state="Parser passes 41/43 tests; multi-allelic split still wrong.",
+            files=["parser/vcf.py — split logic", "tests/test_vcf.py"],
+            changed=["Rewrote split_alleles() to iterate ALT fields"],
+            failed={"Regex-based ALT split": "breaks on symbolic alleles like <DEL>"},
+            next_step="Fix genotype index remap in split_alleles().",
+            path=os.path.join(tmp, "handoff.md"),
+        )
+        text = open(out).read()
+        for heading in (
+            "## 01. THE GOAL",
+            "## 02. CURRENT STATE",
+            "## 03. FILES INVOLVED",
+            "## 04. WHAT CHANGED",
+            "## 05. WHAT FAILED + WHY",
+            "## 06. NEXT STEP",
+            "✗ DEAD END: Regex-based ALT split",
+            "**DO NOT REPEAT:**\n\n- Regex-based ALT split",
+        ):
+            assert heading in text, heading
+        assert sc.latest()["extra"]["handoff"]["next_step"].startswith("Fix genotype")
+        print(text)
