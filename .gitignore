@@ -8,3 +8,6 @@ __pycache__/
 
 # Serena MCP project state — local, not committed.
 /.serena/
+
+# ripgrep search overrides written by graft — local, not committed.
+/.ignore
