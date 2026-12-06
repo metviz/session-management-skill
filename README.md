@@ -159,6 +159,18 @@ Fix genotype index remap in split_alleles().
 
 To resume, tell Claude: *"Read handoff.md and continue from 06."*
 
+### After saving: free up context
+
+Once a checkpoint or handoff is written, Claude offers a restart option instead of stopping silently. You choose — Claude only suggests:
+
+| Option | What it does | Use when |
+|--------|--------------|----------|
+| `/compact` | Summarizes the conversation in place; session continues | Work continues on the same task |
+| `/clear` | Wipes context; then *"Read handoff.md and continue from 06."* | Switching tasks, or context is polluted |
+| New session (`claude`), or `claude --continue` / `/resume` | Fresh process, or reopen a past conversation | Ending for the day |
+
+Claude also offers any other session-restart skills you have installed (e.g. `/context-save` + `/context-restore`, GSD's `/gsd-pause-work` + `/gsd-resume-work`).
+
 ---
 
 ## 🔒 Nothing is Ever Lost

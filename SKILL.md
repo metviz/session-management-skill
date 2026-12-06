@@ -138,6 +138,28 @@ Rules when filling it in:
 
 To resume: tell Claude *"Read handoff.md and continue from 06."*
 
+### 5. After Saving: Offer a Restart
+
+Once a checkpoint or handoff is written, do not stop silently. Offer the user a way to
+free up context, and let them pick — never run any of these unprompted:
+
+| Option | What it does | Offer when |
+|--------|--------------|------------|
+| `/compact` | Summarizes the conversation in place; session continues | Work continues on the same task |
+| `/clear` | Wipes context; start fresh, then *"Read handoff.md and continue from 06."* | Task is switching, or context is badly polluted |
+| New session (`claude`), or `claude --continue` / `/resume` | Fresh process, or reopen a past conversation | Ending for the day |
+
+Also offer any other session-restart skills installed in the environment (check the
+available-skills list — e.g. `/context-save` + `/context-restore`, `/gsd-pause-work` +
+`/gsd-resume-work`, `/remember`). Only name skills that are actually present.
+
+Say something like:
+
+> ✅ Checkpoint saved, `handoff.md` written. Want to free up context?
+> `/compact` to keep going here, or `/clear` and resume from `handoff.md`.
+
+`/compact` and `/clear` are user-typed commands — Claude cannot invoke them, only suggest them.
+
 ---
 
 ## File Structure
@@ -175,7 +197,8 @@ When you notice context is at or above 80%, pause and say:
 > This ensures smooth continuity if the session needs to restart.
 
 Then offer to generate the checkpoint call with notes pre-filled from the current session,
-and to write `handoff.md` (see Workflow step 4) if work is unfinished.
+and to write `handoff.md` (see Workflow step 4) if work is unfinished. After saving,
+offer `/compact` and the other restart options (see Workflow step 5).
 
 ### Nothing is lost — here's why
 
