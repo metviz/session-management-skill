@@ -64,6 +64,11 @@ Call `update_checkpoint()` with:
 - `notes` (str): Summary of what was accomplished this session
 - `skills` (list[str]): New techniques, patterns, or knowledge gained
 - `files_to_cleanup` (list[str], optional): Temp files to delete
+- `transcript_path` (str, optional): Path to a Claude Code `/export` file. A copy is
+  archived under `~/.ai_memory/transcripts/<project>/`; the original is never moved.
+  Suggest the user run `/export` first when they want the full transcript kept.
+- `capture_history` (bool, default `False`): Store the last 50 shell commands in the
+  checkpoint. Only enable when the user asks — shell history can contain secrets.
 
 Returns: `"Memory synced. Session ready for restart."`
 
@@ -166,7 +171,8 @@ Say something like:
 
 ```
 ~/.ai_memory/
-└── <project_name>_memory.json   # Append-only checkpoint log
+├── <project_name>_memory.json   # Append-only checkpoint log
+└── transcripts/<project_name>/  # Archived /export transcripts (copies)
 
 <your project>/
 └── handoff.md                   # Latest handoff (overwritten; history kept in the JSON log)

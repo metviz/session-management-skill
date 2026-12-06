@@ -16,6 +16,8 @@ A **Claude Code skill** that persists project state across sessions using local 
 | ⚠️ Context window monitor | Warns at 80% usage and suggests saving before cutoff |
 | 🧹 Temp file cleanup | Optionally delete plots, exports, scratch files at checkpoint time |
 | 🤝 `handoff.md` | Six fixed sections: goal, state, files, changes, dead ends, next step — so the next session never repeats a ruled-out approach |
+| 📄 Transcript archive | Copies a Claude Code `/export` transcript into `~/.ai_memory/transcripts/<project>/` — the original is never moved |
+| 🖥️ Shell history (opt-in) | Stores the last 50 shell commands in the checkpoint when you pass `capture_history=True` |
 | 📖 Session summary | Human-readable history to brief Claude when resuming |
 | 🗂️ Per-project isolation | Separate memory file per project name |
 
@@ -111,6 +113,7 @@ Claude Code activates this skill automatically when you say:
 Checkpoints are stored at:
 ```
 ~/.ai_memory/<project_name>_memory.json
+~/.ai_memory/transcripts/<project_name>/     # archived /export transcripts
 ```
 
 The handoff is written into the directory you run from (override with `path=`):
@@ -191,16 +194,27 @@ Initialize for a named project. Creates `~/.ai_memory/<project>_memory.json`.
 ### `.check_context(current_usage_pct, threshold=80)`
 Prints a warning and ready-to-run snippet if usage ≥ threshold.
 
-### `.update_checkpoint(notes, skills, files_to_cleanup=None, extra=None)`
+### `.update_checkpoint(notes, skills, files_to_cleanup=None, extra=None, transcript_path=None, capture_history=False)`
 Appends a checkpoint entry. Optionally deletes temp files.
+- `transcript_path` — path to a Claude Code `/export` file. A copy is archived and its location stored in the entry as `transcript_archive`. A missing file prints a warning; the checkpoint is still saved.
+- `capture_history` — if `True`, stores the last 50 commands from `~/.bash_history` or `~/.zsh_history` as `shell_history`. **Off by default: shell history can contain secrets typed on the command line.** Review before sharing the memory file.
+
+### `.archive_transcript(transcript_path)`
+Copies a transcript into the archive on its own. Returns the archived path, or `None` if the source is missing.
+
+### `.list_transcripts()`
+Returns the paths of all archived transcripts for this project, oldest first.
+
+### `.capture_shell_history(last_n=50)`
+Returns the most recent shell commands as a list (empty if no history file is readable).
 
 ### `.write_handoff(goal, current_state, files, changed, failed, next_step, do_not_repeat=None, path="handoff.md")`
 Writes the six-section `handoff.md` and appends the same fields to the checkpoint log. Returns the file's absolute path.
 - `failed` — dict of `{approach tried: why it failed}`; each becomes a `✗ DEAD END … RULED OUT` entry.
 - `do_not_repeat` — defaults to the approaches in `failed`; pass a list to add anything else the next session must not retry.
 
-### `.summary(last_n=5)`
-Returns a formatted string of the last N checkpoints — paste into Claude to resume.
+### `.summary(last_n=5, show_history=False)`
+Returns a formatted string of the last N checkpoints — paste into Claude to resume. Shows the archived transcript path when there is one; `show_history=True` adds the last 10 captured shell commands per entry.
 
 ### `.latest()`
 Returns the most recent checkpoint dict, or `None`.
